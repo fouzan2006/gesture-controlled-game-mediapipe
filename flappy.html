@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Flappy Gesture Pro</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+
+<style>
+body{
+  margin:0;
+  overflow:hidden;
+  background:#0f2027;
+}
+video{ display:none; }
+canvas{ position:absolute; }
+
+#startBtn{
+  position:absolute;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+  padding:15px 30px;
+  font-size:18px;
+  border:none;
+  border-radius:12px;
+  background:linear-gradient(45deg,#00f5ff,#ff00f5);
+  color:white;
+  z-index:5;
+  box-shadow:0 0 20px cyan;
+}
+</style>
+</head>
+
+<body>
+
+<button id="startBtn">Start Flappy Pro</button>
+<video id="vid"></video>
+<canvas id="c"></canvas>
+<script>
+
+const vid=document.getElementById("vid");
+const c=document.getElementById("c");
+const ctx=c.getContext("2d");
+
+let bird={
+ x:150,
+ y:300,
+ r:18,
+ vy:0,
+ gravity:0.7,
+ lift:-12,
+ rotation:0,
+ wing:0
+};
+
+let pipes=[];
+let particles=[];
+let scoreTexts=[];
+let score=0;
+let highScore=localStorage.getItem("flappyHigh")||0;
+let gameOver=false;
+let shake=0;
+
+function resize(){
+ c.width=window.innerWidth;
+ c.height=window.innerHeight;
+}
+resize();
+window.onresize=resize;
+
+function spawnPipe(){
+ let gap=200-Math.min(score*2,120);
+ let topHeight=Math.random()*(c.height-gap-100)+50;
+ pipes.push({
+  x:c.width,
+  top:topHeight,
+  bottom:topHeight+gap,
+  w:70,
+  speed:4+score*0.02
+ });
+}
+setInterval(spawnPipe,1500);
+
+function isPinching(lm){
+ let dx=lm[4].x-lm[8].x;
+ let dy=lm[4].y-lm[8].y;
+ return Math.sqrt(dx*dx+dy*dy)<0.05;
+}
+
+function reset(){
+ bird.y=300;
+ bird.vy=0;
+ pipes=[];
+ score=0;
+ gameOver=false;
+ shake=0;
+}
+
+function loop(){
+ requestAnimationFrame(loop);
+
+ ctx.clearRect(0,0,c.width,c.height);
+
+ // Screen shake effect
+ if(shake>0){
+  ctx.save();
+  ctx.translate(
+   (Math.random()-0.5)*10,
+   (Math.random()-0.5)*10
+  );
+  shake--;
+ }
+
+ // Background
+ let grad=ctx.createLinearGradient(0,0,0,c.height);
+ grad.addColorStop(0,"#141e30");
+ grad.addColorStop(1,"#243b55");
+ ctx.fillStyle=grad;
+ ctx.fillRect(0,0,c.width,c.height);
+
+ if(gameOver){
+  ctx.fillStyle="rgba(0,0,0,0.6)";
+  ctx.fillRect(0,0,c.width,c.height);
+  ctx.fillStyle="white";
+  ctx.font="40px Arial";
+  ctx.fillText("GAME OVER",
+   c.width/2-120,c.height/2);
+  ctx.restore();
+  return;
+ }
+
+ // Bird physics
+ bird.vy+=bird.gravity;
+ bird.vy*=0.98; // air resistance
+ bird.y+=bird.vy;
+
+ // Rotation physics
+ bird.rotation=bird.vy*0.05;
+ if(bird.rotation>0.6) bird.rotation=0.6;
+ if(bird.rotation<-0.6) bird.rotation=-0.6;
+
+ // Draw bird with rotation
+ ctx.save();
+ ctx.translate(bird.x,bird.y);
+ ctx.rotate(bird.rotation);
+
+ // Wing animation
+ bird.wing+=0.3;
+ let wingOffset=Math.sin(bird.wing)*5;
+
+ ctx.shadowBlur=20;
+ ctx.shadowColor="#00f5ff";
+ ctx.fillStyle="#00f5ff";
+ ctx.beginPath();
+ ctx.arc(0,0,bird.r,0,Math.PI*2);
+ ctx.fill();
+
+ ctx.fillStyle="cyan";
+ ctx.fillRect(-10,wingOffset,20,6);
+
+ ctx.restore();
+
+ // Pipes
+ pipes.forEach((p,i)=>{
+  p.x-=p.speed;
+
+  ctx.fillStyle="#ff00f5";
+  ctx.fillRect(p.x,0,p.w,p.top);
+  ctx.fillRect(p.x,p.bottom,p.w,
+   c.height-p.bottom);
+
+  if(
+   bird.x+bird.r>p.x &&
+   bird.x-bird.r<p.x+p.w &&
+   (bird.y-bird.r<p.top ||
+    bird.y+bird.r>p.bottom)
+  ){
+   gameOver=true;
+   shake=20;
+   if(score>highScore){
+    highScore=score;
+    localStorage.setItem("flappyHigh",highScore);
+   }
+  }
+
+  if(p.x+p.w<0){
+   pipes.splice(i,1);
+   score++;
+   scoreTexts.push({
+    x:bird.x,
+    y:bird.y,
+    alpha:1
+   });
+  }
+ });
+
+ // Floating score animation
+ scoreTexts.forEach((t,i)=>{
+  t.y-=1;
+  t.alpha-=0.02;
+  ctx.globalAlpha=t.alpha;
+  ctx.fillStyle="white";
+  ctx.fillText("+1",t.x,t.y);
+  ctx.globalAlpha=1;
+  if(t.alpha<=0) scoreTexts.splice(i,1);
+ });
+
+ // Particle trail
+ particles.push({x:bird.x-20,y:bird.y});
+ particles.forEach((p,i)=>{
+  p.x-=2;
+  p.y+=Math.random()-0.5;
+  ctx.fillStyle="rgba(0,255,255,0.5)";
+  ctx.fillRect(p.x,p.y,3,3);
+  if(p.x<0) particles.splice(i,1);
+ });
+
+ // Ground bounce
+ if(bird.y>c.height-30){
+  bird.y=c.height-30;
+  bird.vy*=-0.5;
+ }
+
+ ctx.fillStyle="white";
+ ctx.fillText("Score: "+score,20,30);
+ ctx.fillText("High: "+highScore,20,50);
+
+ if(shake>0) ctx.restore();
+}
+loop();
+
+// MediaPipe
+let h=new Hands({
+ locateFile:(file)=>
+ `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+});
+
+h.setOptions({
+ maxNumHands:1,
+ modelComplexity:1,
+ minDetectionConfidence:0.5,
+ minTrackingConfidence:0.5
+});
+
+h.onResults(res=>{
+ if(res.multiHandLandmarks &&
+    res.multiHandLandmarks.length>0){
+
+  let lm=res.multiHandLandmarks[0];
+
+  if(isPinching(lm) && !gameOver){
+   bird.vy=bird.lift;
+  }
+
+  let index=lm[8].y<lm[6].y;
+  let middle=lm[12].y<lm[10].y;
+  let ring=lm[16].y<lm[14].y;
+  let pinky=lm[20].y<lm[18].y;
+
+  if(gameOver && index&&middle&&ring&&pinky){
+   reset();
+  }
+ }
+});
+
+let cam=new Camera(vid,{
+ onFrame:async()=>{await h.send({image:vid});},
+ width:1280,
+ height:720
+});
+
+document.getElementById("startBtn").onclick=
+async function(){
+ await navigator.mediaDevices.getUserMedia({video:true});
+ cam.start();
+ this.style.display="none";
+};
+
+</script>
+</body>
+</html>
