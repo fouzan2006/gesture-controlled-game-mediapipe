@@ -3,6 +3,8 @@
 
 A computer vision–powered browser game where players control the bird using hand gestures detected through a webcam.
 Built using JavaScript, HTML5 Canvas, and MediaPipe Hands, the game demonstrates real-time gesture recognition and interactive gameplay mechanics.
+<img width="665" height="220" alt="image" src="https://github.com/user-attachments/assets/ef7f4ad8-730f-43a7-9ef0-7d2544b44e9e" />
+
 
 This project explores human–computer interaction using hand tracking, combining computer vision with browser-based game development.
 
